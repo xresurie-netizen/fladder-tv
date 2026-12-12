@@ -1,0 +1,91 @@
+diff --git a/lib/bootstrap/app_bootstrap.dart b/lib/bootstrap/app_bootstrap.dart
+index ac158fb..705137f 100644
+--- a/lib/bootstrap/app_bootstrap.dart
++++ b/lib/bootstrap/app_bootstrap.dart
+@@ -78,7 +78,7 @@ Future<AppBootstrapResult> bootstrapApplication(List<String> args) async {
+   );
+ 
+   final argumentsModel = ArgumentsModel.fromArguments(
+-    args,
++    kIsWeb && FladderConfig.htpcMode ? [...args, NotificationKeys.htpcMode] : args,
+     windowArguments,
+     leanBackEnabled,
+     lowResourceDetected: lowResourceDevice,
+diff --git a/lib/main.dart b/lib/main.dart
+index 73c7db7..5fb0d14 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -2,6 +2,8 @@ import 'dart:ui';
+ 
+ import 'package:material_ui/material_ui.dart';
+ 
++import 'package:flutter/foundation.dart';
++import 'package:flutter/services.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ import 'package:fladder/bootstrap/app_bootstrap.dart';
+@@ -112,7 +114,12 @@ class _FladderApp extends ConsumerWidget {
+             delegates: FladderLocalizations.legacyDelegates,
+             child: MediaQueryScaler(
+               child: LocalizationContextWrapper(
+-                child: PipLifecycleController(child: child ?? Container()),
++                child: PipLifecycleController(
++                  child: _WebRemoteShortcuts(
++                    enabled: kIsWeb && ref.read(argumentsStateProvider).htpcMode,
++                    child: child ?? Container(),
++                  ),
++                ),
+                 currentLocale: language,
+               ),
+               enable: ref.read(argumentsStateProvider).leanBackMode,
+@@ -139,3 +146,27 @@ class _FladderApp extends ConsumerWidget {
+     );
+   }
+ }
++
++/// Flutter's web defaults map the arrow keys to scrolling. A TV browser remote
++/// sends arrow keys, so in HTPC mode they must move focus as on Android TV.
++class _WebRemoteShortcuts extends StatelessWidget {
++  final bool enabled;
++  final Widget child;
++  const _WebRemoteShortcuts({required this.enabled, required this.child});
++
++  @override
++  Widget build(BuildContext context) {
++    if (!enabled) return child;
++    return Shortcuts(
++      shortcuts: const <ShortcutActivator, Intent>{
++        SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up),
++        SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down),
++        SingleActivator(LogicalKeyboardKey.arrowLeft): DirectionalFocusIntent(TraversalDirection.left),
++        SingleActivator(LogicalKeyboardKey.arrowRight): DirectionalFocusIntent(TraversalDirection.right),
++        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
++        SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
++      },
++      child: child,
++    );
++  }
++}
+diff --git a/lib/util/fladder_config.dart b/lib/util/fladder_config.dart
+index 0289ef8..b403aeb 100644
+--- a/lib/util/fladder_config.dart
++++ b/lib/util/fladder_config.dart
+@@ -10,6 +10,10 @@ class FladderConfig {
+   static set seerrBaseUrl(String? value) => _instance._seerrBaseUrl = value;
+   String? _seerrBaseUrl;
+ 
++  // Web only: turns on Fladder's HTPC (TV) mode, for TV browsers driven by a remote.
++  static bool get htpcMode => _instance._htpcMode;
++  bool _htpcMode = false;
++
+   static void fromJson(Map<String, dynamic> json) => _instance = FladderConfig._fromJson(json);
+ 
+   factory FladderConfig._fromJson(Map<String, dynamic> json) {
+@@ -19,6 +23,7 @@ class FladderConfig {
+ 
+     config._baseUrl = newUrl?.isEmpty == true ? null : newUrl;
+     config._seerrBaseUrl = newSeerrUrl?.isEmpty == true ? null : newSeerrUrl;
++    config._htpcMode = json['htpcMode'] == true;
+ 
+     return config;
+   }

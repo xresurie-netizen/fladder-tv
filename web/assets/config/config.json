@@ -1,0 +1,6 @@
+{
+	"baseUrl": "http://192.168.0.22:8096",
+	"seerrBaseUrl": null,
+	"seerrHeader": null,
+	"htpcMode": true
+}
